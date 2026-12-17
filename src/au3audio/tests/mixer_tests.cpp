@@ -130,4 +130,28 @@ TEST_F(MixerTests, SetTimes_BeforeTheBounds_FetchesFromThere)
     //! [THEN] It fetches from the new start
     EXPECT_NEAR(nextBufferTime(*mixer), 0.1, TIME_TOLERANCE);
 }
+
+/**
+ * @brief A mixer bounded to the clip end produces every sample of the clip
+ * @details The mixer time accumulates the duration of each processed buffer, so it can
+ *          end a hair short of the bound; the last sample must not be dropped (#13075)
+ */
+TEST_F(MixerTests, Process_UpToTheClipEnd_ProducesTheLastSample)
+{
+    //! [GIVEN] A mixer bounded to the whole clip
+    std::unique_ptr<Mixer> mixer = makeMixer(0.0, m_track->GetEndTime());
+
+    //! [WHEN] It is processed until it produces nothing
+    size_t total = 0;
+    float lastSample = 0.f;
+    while (const size_t produced = mixer->Process(BUFFER_SIZE)) {
+        total += produced;
+        lastSample = reinterpret_cast<const float*>(mixer->GetBuffer(0))[produced - 1];
+    }
+
+    //! [THEN] It produced every sample of the clip, the last one included
+    const auto numClipSamples = static_cast<size_t>(CLIP_DURATION * SAMPLE_RATE);
+    EXPECT_EQ(total, numClipSamples);
+    EXPECT_NEAR(lastSample, (numClipSamples - 1) / SAMPLE_RATE, TIME_TOLERANCE);
+}
 } // namespace au::au3audio
